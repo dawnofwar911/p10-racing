@@ -98,10 +98,18 @@ export async function fetchCalendar(season: number): Promise<ApiCalendarRace[]> 
 }
 
 /**
+ * Display-only team name: drops a trailing "F1 Team" suffix from API constructor
+ * names (e.g. "Alpine F1 Team" -> "Alpine") so no series trademark shows in the UI.
+ */
+export function displayTeamName(name: string): string {
+  return name.replace(/\s+F1 Team$/i, '').trim() || name;
+}
+
+/**
  * Formats driver names to fit better on mobile screens by shortening long names
  * like "Andrea Kimi Antonelli" to "Kimi Antonelli".
  */
-function shortenDriverName(givenName: string, familyName: string): string {
+export function shortenDriverName(givenName: string, familyName: string): string {
   if (givenName === "Andrea Kimi" && familyName === "Antonelli") {
     return "Kimi Antonelli";
   }
@@ -125,7 +133,7 @@ export async function fetchDrivers(season: number): Promise<Driver[]> {
           apiDrivers.push({
             id: s.Driver.driverId,
             name: shortenDriverName(s.Driver.givenName, s.Driver.familyName),
-            team: s.Constructors[0].name,
+            team: displayTeamName(s.Constructors[0].name),
             teamId: s.Constructors[0].constructorId,
             code: s.Driver.code,
             number: s.Driver.permanentNumber ? parseInt(s.Driver.permanentNumber) : 0,
@@ -149,7 +157,7 @@ export async function fetchDrivers(season: number): Promise<Driver[]> {
             apiDrivers.push({
               id: r.Driver.driverId,
               name: shortenDriverName(r.Driver.givenName, r.Driver.familyName),
-              team: r.Constructor.name,
+              team: displayTeamName(r.Constructor.name),
               teamId: r.Constructor.constructorId,
               code: r.Driver.code,
               number: parseInt(r.number),
@@ -187,7 +195,7 @@ export async function fetchConstructors(season: number): Promise<ConstructorStan
 
     return standings.ConstructorStandings.map((s: ApiConstructorStanding) => ({
       id: s.Constructor.constructorId,
-      name: s.Constructor.name,
+      name: displayTeamName(s.Constructor.name),
       points: parseFloat(s.points) || 0,
       color: TEAM_COLORS[s.Constructor.constructorId] || '#B6BABD'
     }));
@@ -231,10 +239,21 @@ export function isDnfStatus(status: string | null | undefined, laps: string = "1
  */
 export async function fetchRecentResults(season: number, count: number = 3): Promise<DriverFormMap> {
   try {
-    const response = await fetchWithTimeout(`${BASE_URL}/${season}/results.json?limit=500`);
+    // Jolpica caps `limit` at 100 rows, so `?limit=500` only ever returned the first ~5 rounds
+    // and the form pips showed early-season results. Read the row total, then fetch the last
+    // 100 rows (4+ races at 20-22 cars), which always holds the latest `count` complete races.
+    const PAGE = 100;
+    const head = await fetchWithTimeout(`${BASE_URL}/${season}/results.json?limit=1`);
+    if (!head.ok) return {};
+    const headData = await head.json();
+    const total = parseInt(headData?.MRData?.total ?? '0', 10) || 0;
+    const offset = Math.max(0, total - PAGE);
+
+    const response = await fetchWithTimeout(`${BASE_URL}/${season}/results.json?limit=${PAGE}&offset=${offset}`);
     if (!response.ok) return {};
 
     const data = await response.json();
+    // The first race in the page may be cut off part-way; slice(-count) below drops it.
     const races: ApiRace[] = (data?.MRData?.RaceTable?.Races || [])
       .sort((a: ApiRace, b: ApiRace) => parseInt(a.round, 10) - parseInt(b.round, 10));
     
@@ -283,3 +302,19 @@ export function getFirstDnfDriver(race: ApiRace): ApiDriver | null {
 }
 
 export { fetchStartingGrid } from './grid';
+
+/**
+ * Entries from the most recent race of the season (who actually raced last time out).
+ * Used to work out the current line-up when a team changes drivers mid-season.
+ */
+export async function fetchLatestLineup(season: number): Promise<ApiResult[]> {
+  try {
+    const response = await fetchWithTimeout(`${BASE_URL}/${season}/last/results.json`);
+    if (!response.ok) return [];
+    const data = await response.json();
+    return data?.MRData?.RaceTable?.Races?.[0]?.Results ?? [];
+  } catch (error) {
+    console.warn('Error fetching latest line-up:', error);
+    return [];
+  }
+}
