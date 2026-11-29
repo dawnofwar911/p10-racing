@@ -61,3 +61,32 @@ describe('Driver Insights API Logic', () => {
     expect(formMap).toEqual({});
   });
 });
+
+describe('fetchRecentResults paging', () => {
+  afterEach(() => server.resetHandlers());
+
+  it('reads the last page of results, not the first 100 rows', async () => {
+    const urls: string[] = [];
+    const race = (round: string, pos: string) => ({
+      round,
+      Results: [{ position: pos, Driver: { driverId: 'norris' }, status: 'Finished' }]
+    });
+    server.use(
+      http.get('*/results.json', ({ request }) => {
+        urls.push(request.url);
+        const url = new URL(request.url);
+        if (url.searchParams.get('limit') === '1') {
+          return HttpResponse.json({ MRData: { total: '462', RaceTable: { Races: [race('1', '1')] } } });
+        }
+        return HttpResponse.json({
+          MRData: { total: '462', RaceTable: { Races: [race('17', '9'), race('18', '4'), race('19', '3'), race('20', '2'), race('21', '7')] } }
+        });
+      })
+    );
+
+    const formMap = await fetchRecentResults(2026, 3);
+
+    expect(urls.some(u => u.includes('offset=362'))).toBe(true);
+    expect(formMap['norris'].map(f => f.pos)).toEqual([3, 2, 7]);
+  });
+});

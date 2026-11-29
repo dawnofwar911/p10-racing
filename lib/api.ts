@@ -239,10 +239,21 @@ export function isDnfStatus(status: string | null | undefined, laps: string = "1
  */
 export async function fetchRecentResults(season: number, count: number = 3): Promise<DriverFormMap> {
   try {
-    const response = await fetchWithTimeout(`${BASE_URL}/${season}/results.json?limit=500`);
+    // Jolpica caps `limit` at 100 rows, so `?limit=500` only ever returned the first ~5 rounds
+    // and the form pips showed early-season results. Read the row total, then fetch the last
+    // 100 rows (4+ races at 20-22 cars), which always holds the latest `count` complete races.
+    const PAGE = 100;
+    const head = await fetchWithTimeout(`${BASE_URL}/${season}/results.json?limit=1`);
+    if (!head.ok) return {};
+    const headData = await head.json();
+    const total = parseInt(headData?.MRData?.total ?? '0', 10) || 0;
+    const offset = Math.max(0, total - PAGE);
+
+    const response = await fetchWithTimeout(`${BASE_URL}/${season}/results.json?limit=${PAGE}&offset=${offset}`);
     if (!response.ok) return {};
 
     const data = await response.json();
+    // The first race in the page may be cut off part-way; slice(-count) below drops it.
     const races: ApiRace[] = (data?.MRData?.RaceTable?.Races || [])
       .sort((a: ApiRace, b: ApiRace) => parseInt(a.round, 10) - parseInt(b.round, 10));
     
