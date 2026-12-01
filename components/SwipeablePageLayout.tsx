@@ -1,6 +1,6 @@
 'use client';
 
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useId } from 'react';
 import { Container, Nav, Row, Col } from 'react-bootstrap';
 import { motion, AnimatePresence } from 'framer-motion';
 import { triggerMediumHaptic } from '@/lib/utils/haptics';
@@ -73,7 +73,8 @@ export default function SwipeablePageLayout<T extends string>({
   renderTabContent,
   splitWidths
 }: SwipeablePageLayoutProps<T>) {
-  
+  const pillLayoutId = `f1-tab-pill-${useId()}`;
+
   const handleTabChange = (tabId: T) => {
     if (tabId !== activeTab) {
       triggerMediumHaptic();
@@ -118,17 +119,25 @@ export default function SwipeablePageLayout<T extends string>({
               <Nav.Link 
                 active={activeTab === tab.id} 
                 onClick={() => handleTabChange(tab.id)}
-                className="rounded-pill px-4 py-2 d-flex align-items-center"
+                className={`rounded-pill px-4 py-2 d-flex align-items-center position-relative${activeTab === tab.id ? ' f1-tab-active' : ''}`}
               >
+                {/* One sliding pill shared by all tabs, so the old tab never repaints its own background */}
+                {activeTab === tab.id && (
+                  <motion.span
+                    layoutId={pillLayoutId}
+                    className="f1-tab-pill rounded-pill"
+                    transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                  />
+                )}
                 {tab.icon && (
                   <span 
-                    className="me-2 d-flex align-items-center"
+                    className="me-2 d-flex align-items-center position-relative"
                     style={{ color: activeTab === tab.id ? 'var(--team-accent-contrast, #ffffff)' : 'rgba(255,255,255,0.6)' }}
                   >
                     {tab.icon}
                   </span>
                 )}
-                {tab.label}
+                <span className="position-relative">{tab.label}</span>
               </Nav.Link>
             </Nav.Item>
           ))}
