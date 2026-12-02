@@ -49,3 +49,10 @@
 -assumenosideeffects class com.google.android.material.internal.EdgeToEdgeUtils {
     static void applyEdgeToEdge(...);
 }
+
+# --- Play "Edge-to-edge may not display for all users" ---
+# Play looks for a call to androidx.activity.EdgeToEdge.enable(). R8 renames and inlines it into
+# MainActivity, so Play's scan can't see it. Keep the class and its methods under their real names.
+-keep class androidx.activity.EdgeToEdge { *; }
+-keep class androidx.activity.SystemBarStyle { *; }
+-keep class androidx.activity.SystemBarStyle$Companion { *; }
