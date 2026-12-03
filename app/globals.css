@@ -459,12 +459,21 @@ h1, h2, h3, h4, h5, h6, p, span, div, label {
   text-transform: uppercase;
   font-size: 0.75rem;
   letter-spacing: 1px;
-  transition: all 0.2s ease;
+  /* The active background is a shared sliding pill (.f1-tab-pill), so links never animate their own background */
+  background-color: transparent !important;
+  transition: color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .f1-tab-container .nav-link.active {
-  background-color: var(--team-accent) !important;
   color: var(--team-accent-contrast) !important;
+}
+
+.f1-tab-container .f1-tab-pill {
+  position: absolute;
+  inset: 0;
+  background-color: var(--team-accent);
+  z-index: 0;
 }
 
 /* P10 DESIGN SYSTEM - Reusable Premium Styles */
