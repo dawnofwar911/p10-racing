@@ -10,6 +10,7 @@ import { fetchAllSimplifiedResults } from '@/lib/results';
 import { isTestAccount } from '@/lib/utils/profiles';
 import { withTimeout } from '@/lib/utils/sync-queue';
 import { STORAGE_KEYS, getPredictionKey } from '@/lib/utils/storage';
+import { readSeasonStatus, writeSeasonStatus } from '@/lib/utils/season-status';
 import { useAuth } from '@/components/AuthProvider';
 import LeaderboardTable from '@/components/LeaderboardTable';
 import { Trophy, Globe, Users } from 'lucide-react';
@@ -49,7 +50,8 @@ export default function LeaderboardPage() {
   });
 
   const [loading, setLoading] = useState(!globalLeaderboard.length && !localLeaderboard.length);
-  const [isSeasonComplete, setIsSeasonComplete] = useState(false);
+  // From cache so the FINAL and CHAMPION badges are there on the first paint.
+  const [isSeasonComplete, setIsSeasonComplete] = useState(() => readSeasonStatus(CURRENT_SEASON)?.finished ?? false);
   const [view, setView] = useState<'global' | 'local'>('global');
 
   // Lifecycle
@@ -73,7 +75,10 @@ export default function LeaderboardPage() {
       const resultsFoundCount = Object.keys(raceResultsMap).length;
       // Determine season completion only after calendar is fully loaded and results are fetched
       if (mountedRef.current && calendar.length > 0) {
-        setIsSeasonComplete(checkSeasonComplete(resultsFoundCount, calendar.length));
+        const complete = checkSeasonComplete(resultsFoundCount, calendar.length);
+        setIsSeasonComplete(complete);
+        // An empty results map is a failed fetch, not a new season: keep the cache.
+        if (resultsFoundCount > 0) writeSeasonStatus(CURRENT_SEASON, complete);
       }
 
       const currentUserId = session?.user?.id;

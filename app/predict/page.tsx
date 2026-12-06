@@ -34,6 +34,7 @@ import { getPredictionDrivers } from '@/lib/lineup';
 import LiveRaceCenter from '@/components/LiveRaceCenter';
 import { motion, AnimatePresence } from 'framer-motion';
 import styles from './page.module.css';
+import { readSeasonStatus, writeSeasonStatus } from '@/lib/utils/season-status';
 
 interface PredictRace {
   id: string;
@@ -219,7 +220,10 @@ function PredictPage() {
   }, [prediction, isEditing]);
 
   const [loadingRace, setLoadingRace] = useState(!nextRace);
-  const [isLocked, setIsLocked] = useState(false);
+  // Season-end state from cache so the first paint already shows "Season Finished"
+  // instead of flashing "Predictions Closed" until results have been fetched.
+  const [cachedSeasonFinished] = useState(() => readSeasonStatus(CURRENT_SEASON)?.finished ?? false);
+  const [isLocked, setIsLocked] = useState(cachedSeasonFinished);
   const [isRaceInProgress, setIsRaceInProgress] = useState(false);
   const [hasRaceFinished, setHasRaceFinished] = useState(false);
   const [startingGrid, setStartingGrid] = useState<ApiResult[]>([]);
@@ -247,7 +251,7 @@ function PredictPage() {
   const [existingPlayers, setExistingPlayers] = useState<string[]>([]);
   const [communityPredictions, setCommunityPredictions] = useState<CommunityPrediction[]>([]);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
-  const [isSeasonFinished, setIsSeasonFinished] = useState(false);
+  const [isSeasonFinished, setIsSeasonFinished] = useState(cachedSeasonFinished);
   const [resultsVersion, setResultsVersion] = useState(0);
 
   const [activeTab, setActiveTab] = useState<PredictTab>('p10');
@@ -380,6 +384,7 @@ function PredictPage() {
           const now = new Date();
           const { index: activeIndex, isSeasonFinished: finished } = getActiveRaceIndex(calendar, raceResultsMap, now);
           setIsSeasonFinished(finished);
+          if (Object.keys(raceResultsMap).length > 0) writeSeasonStatus(CURRENT_SEASON, finished);
 
           const upcoming = calendar[activeIndex];
           const currentRace: PredictRace = {

@@ -18,6 +18,7 @@ export const STORAGE_KEYS = {
   CACHE_CALENDAR: 'p10_cache_calendar',
   CACHE_DRIVER_FORM: 'p10_cache_driver_form',
   CACHE_ACHIEVEMENTS: 'p10_cache_achievements',
+  CACHE_SEASON_STATUS: 'p10_cache_season_status',
   IS_ADMIN: 'p10_is_admin',
   SYNC_QUEUE: 'p10_sync_queue',
   HAPTICS_ENABLED: 'p10_haptics_enabled',
