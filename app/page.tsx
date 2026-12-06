@@ -18,6 +18,7 @@ import HowToPlayButton from '@/components/HowToPlayButton';
 import { STORAGE_KEYS, getPredictionKey, setStorageItem } from '@/lib/utils/storage';
 import { motion, AnimatePresence } from 'framer-motion';
 import { sessionTracker } from '@/lib/utils/session';
+import { readSeasonStatus, writeSeasonStatus } from '@/lib/utils/season-status';
 import { useAuth } from '@/components/AuthProvider';
 import { useRouter } from 'next/navigation';
 import HapticButton from '@/components/HapticButton';
@@ -118,8 +119,11 @@ export default function Home() {
     return now > target && now < fourHoursLater;
   });
 
-  const [isSeasonFinished, setIsSeasonFinished] = useState(false);
-  const [champion, setChampion] = useState<string | null>(null);
+  // Season-end state from cache so the champion card renders on the first paint
+  // instead of popping in once results have been fetched.
+  const [initialSeasonStatus] = useState(() => readSeasonStatus(CURRENT_SEASON));
+  const [isSeasonFinished, setIsSeasonFinished] = useState(() => initialSeasonStatus?.finished ?? false);
+  const [champion, setChampion] = useState<string | null>(() => initialSeasonStatus?.champion ?? null);
   const [resultsVersion, setResultsVersion] = useState(0);
 
   useEffect(() => {
@@ -161,7 +165,9 @@ export default function Home() {
           const now = new Date();
           const raceResultsMap = await fetchAllSimplifiedResults();
           const { index: activeIndex, isSeasonFinished: finished } = getActiveRaceIndex(calendar, raceResultsMap, now);
-          setIsSeasonFinished(finished);
+          // Champion is worked out before the season-end state is published, so the
+          // card never renders with the "SEASON FINISHED" placeholder and then swaps.
+          let championName: string | undefined;
 
           const upcoming = calendar[activeIndex];
           
@@ -220,8 +226,16 @@ export default function Home() {
                 points: calculateSeasonPoints(player.predictions, raceResultsMap).totalPoints
               })).sort((a, b) => b.points - a.points);
 
-              if (ranked.length > 0) setChampion(ranked[0].username);
+              if (ranked.length > 0) championName = ranked[0].username;
             }
+          }
+
+          if (!mountedRef.current) return;
+          setIsSeasonFinished(finished);
+          if (!finished) setChampion(null);
+          else if (championName) setChampion(championName);
+          if (Object.keys(raceResultsMap).length > 0) {
+            writeSeasonStatus(CURRENT_SEASON, finished, finished ? championName : null);
           }
 
           const raceObj: HomeRace = {
@@ -344,7 +358,8 @@ export default function Home() {
             
             {nextRace && !loading && isSeasonFinished && (
               <motion.div 
-                initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                // Already known from cache: show it in place. Newly finished: celebrate.
+                initial={initialSeasonStatus?.finished ? false : { opacity: 0, scale: 0.9, y: 20 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={{ duration: 0.6, type: 'spring' }}
                 className="f1-accent-card mb-4 p-4 border-warning border-opacity-50 overflow-hidden position-relative"
