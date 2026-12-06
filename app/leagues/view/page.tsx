@@ -11,6 +11,7 @@ import { calculateSeasonPoints } from '@/lib/scoring';
 import { fetchAllSimplifiedResults } from '@/lib/results';
 import { isTestAccount } from '@/lib/utils/profiles';
 import { STORAGE_KEYS } from '@/lib/utils/storage';
+import { readSeasonStatus, writeSeasonStatus } from '@/lib/utils/season-status';
 import LeaderboardTable from '@/components/LeaderboardTable';
 import LoadingView from '@/components/LoadingView';
 import { Share } from '@capacitor/share';
@@ -34,7 +35,8 @@ function LeagueDetailContent() {
   const [inviteCode, setInviteCode] = useState('');
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isSeasonComplete, setIsSeasonComplete] = useState(false);
+  // From cache so the FINAL and CHAMPION badges are there on the first paint.
+  const [isSeasonComplete, setIsSeasonComplete] = useState(() => readSeasonStatus(CURRENT_SEASON)?.finished ?? false);
   const [allDrivers, setAllDrivers] = useState<Driver[]>(() => {
     if (typeof window === 'undefined') return FALLBACK_DRIVERS as unknown as Driver[];
     try {
@@ -100,7 +102,10 @@ function LeagueDetailContent() {
       }
       const resultsFoundCount = Object.keys(raceResultsMap).length;
 
-      if (mountedRef.current) setIsSeasonComplete(resultsFoundCount > 0 && resultsFoundCount === races.length);
+      const seasonComplete = resultsFoundCount > 0 && resultsFoundCount === races.length;
+      if (mountedRef.current) setIsSeasonComplete(seasonComplete);
+      // An empty results map is a failed fetch, not a new season: keep the cache.
+      if (races.length > 0 && resultsFoundCount > 0) writeSeasonStatus(CURRENT_SEASON, seasonComplete);
 
       // 3. Fetch League Members
       const { data: membersListData } = await supabase

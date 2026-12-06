@@ -4,6 +4,7 @@ import Home from '@/app/page';
 import * as api from '@/lib/api';
 import * as results from '@/lib/results';
 import { STORAGE_KEYS } from '@/lib/utils/storage';
+import { CURRENT_SEASON } from '@/lib/data';
 
 // Mock useAuth
 vi.mock('@/components/AuthProvider', () => ({
@@ -169,5 +170,39 @@ describe('Home Page - Season End Celebration', () => {
     // Ensure "Make Prediction" is NOT shown, but "View Season Recap" IS (or History)
     expect(screen.queryByText(/MAKE PREDICTION/i)).toBeNull();
     expect(screen.getByText(/VIEW SEASON RECAP/i)).toBeDefined();
+  });
+
+  it('renders the cached champion card on the first paint, before results load', () => {
+    localStorage.setItem(STORAGE_KEYS.CACHE_NEXT_RACE, JSON.stringify({
+      id: '1', name: 'Season Finale GP', circuit: 'Yas Marina', date: '2026-12-01', time: '14:00:00Z', round: 1
+    }));
+    localStorage.setItem(STORAGE_KEYS.CACHE_SEASON_STATUS, JSON.stringify({ season: CURRENT_SEASON, finished: true, champion: 'cached_champ' }));
+    // Results never resolve: whatever shows comes from the cache alone.
+    (results.fetchAllSimplifiedResults as any).mockReturnValue(new Promise(() => {}));
+    vi.setSystemTime(new Date('2026-12-06T19:00:00Z'));
+
+    render(<Home />);
+
+    expect(screen.getByText(/Season Champion/i)).toBeDefined();
+    expect(screen.getByText(/CACHED_CHAMP/i)).toBeDefined();
+    expect(screen.queryByText(/^SEASON FINISHED$/i)).toBeNull();
+  });
+
+  it('caches the season status and champion once results are in', async () => {
+    const lastRace = { round: '1', raceName: 'Season Finale GP', Circuit: { circuitName: 'Yas Marina' }, date: '2026-12-01', time: '14:00:00Z' };
+    (api.fetchCalendar as any).mockResolvedValue([lastRace]);
+    (results.fetchAllSimplifiedResults as any).mockResolvedValue({
+      '1': { positions: { 'max_verstappen': 10 }, firstDnf: 'leclerc', date: new Date('2026-12-01T14:00:00Z') }
+    });
+    localStorage.setItem(STORAGE_KEYS.PLAYERS_LIST, JSON.stringify(['test_champion']));
+    localStorage.setItem('final_pred_2026_test_champion_1', JSON.stringify({ p10: 'max_verstappen', dnf: 'leclerc' }));
+    vi.setSystemTime(new Date('2026-12-02T12:00:00Z'));
+
+    render(<Home />);
+
+    await waitFor(() => {
+      const cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.CACHE_SEASON_STATUS) || 'null');
+      expect(cached).toEqual({ season: CURRENT_SEASON, finished: true, champion: 'test_champion' });
+    }, { timeout: 3000 });
   });
 });
