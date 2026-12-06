@@ -130,15 +130,6 @@ export default function UserDrawer({ show, onHide, currentUser, session, isAdmin
             )}
 
             <HapticLink 
-              href="/history?tab=achievements" 
-              className="btn btn-outline-light w-100 text-start d-flex align-items-center border-0 p-3 rounded-3 opacity-75 hover-opacity-100 text-decoration-none" 
-              onClick={handleLinkClick}
-            >
-              <Trophy size={18} className="me-3" />
-              <span className="fw-bold letter-spacing-1 text-uppercase small">Trophies</span>
-            </HapticLink>
-
-            <HapticLink 
               href="/history" 
               className="btn btn-outline-light w-100 text-start d-flex align-items-center border-0 p-3 rounded-3 opacity-75 hover-opacity-100 text-decoration-none" 
               onClick={handleLinkClick}
