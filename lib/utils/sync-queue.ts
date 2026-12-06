@@ -122,13 +122,41 @@ export async function removeFromSyncQueue(raceId: string) {
   }
 }
 
+export type LatePickOutcome =
+  | 'pending'
+  | 'not_locked'
+  | 'too_late'
+  | 'claim_after_lock'
+  | 'already_saved'
+  | 'already_reviewed'
+  | 'failed';
+
+/**
+ * A queued pick that only reached the server after the lock. Sends it to the
+ * admins for review instead of dropping it. The time on the device is only a
+ * claim, so it never counts until an admin approves it.
+ */
+export async function submitLatePick(supabase: SupabaseClient, payload: SyncPayload): Promise<LatePickOutcome> {
+  const { data, error } = await supabase.rpc('submit_late_pick', {
+    p_race_id: payload.race_id,
+    p_p10_driver_id: payload.p10_driver_id,
+    p_dnf_driver_id: payload.dnf_driver_id,
+    p_claimed_at: payload.updated_at,
+  });
+  if (error) {
+    console.error('Late pick submit failed', error);
+    return 'failed';
+  }
+  return (data as LatePickOutcome) || 'failed';
+}
+
 /**
  * Atomic helper to process the entire queue.
  */
 export async function flushSyncQueue(
   supabase: SupabaseClient, 
   onSuccess: (raceId: string) => void,
-  onLocked: (raceId: string) => void
+  onLocked: (raceId: string, outcome: LatePickOutcome) => void
 ): Promise<number> {
   const queue = getSyncQueue();
   const raceIds = Object.keys(queue);
@@ -144,8 +172,10 @@ export async function flushSyncQueue(
       successCount++;
       onSuccess(raceId);
     } else if (error.message.includes('Predictions are locked')) {
-      await removeFromSyncQueue(raceId);
-      onLocked(raceId);
+      const outcome = await submitLatePick(supabase, payload);
+      // Keep it queued only if the request itself didn't reach the server.
+      if (outcome !== 'failed' && outcome !== 'not_locked') await removeFromSyncQueue(raceId);
+      onLocked(raceId, outcome);
     }
   }
   

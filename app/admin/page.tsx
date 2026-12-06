@@ -13,6 +13,7 @@ import { withTimeout } from '@/lib/utils/sync-queue';
 import { STORAGE_KEYS, getResultsKey } from '@/lib/utils/storage';
 import HapticButton from '@/components/HapticButton';
 import AdminPredictionOverride from '@/components/AdminPredictionOverride';
+import AdminLatePicks from '@/components/AdminLatePicks';
 
 interface AdminDriver {
   id: string;
@@ -483,6 +484,7 @@ export default function AdminPage() {
                 )}
               </Card.Body>
             </Card>
+            <AdminLatePicks supabase={supabase} drivers={drivers} onStatus={setStatus} />
             <AdminPredictionOverride
               supabase={supabase}
               season={season}

@@ -31,8 +31,14 @@ export function useSyncQueue() {
         (raceId) => {
           console.log(`SyncQueue: Successfully synced prediction for race ${raceId}`);
         },
-        (raceId) => {
-          showNotification(`Prediction for race ${raceId} was locked and could not be synced.`, 'warning');
+        (raceId, outcome) => {
+          if (outcome === 'pending') {
+            showNotification('Your pick didn\'t sync before the race locked, so it\'s been sent to the admins to approve.', 'warning');
+          } else if (outcome === 'already_saved' || outcome === 'not_locked') {
+            // Nothing lost: a pick is already on the leaderboard.
+          } else if (outcome !== 'failed') {
+            showNotification(`Prediction for race ${raceId} was locked and could not be synced.`, 'warning');
+          }
         }
       );
 
