@@ -3,13 +3,16 @@ import { useAuth } from '@/components/AuthProvider';
 import { CURRENT_SEASON } from '@/lib/data';
 import { fetchAllSimplifiedResults } from '@/lib/results';
 import { calculateSeasonPoints } from '@/lib/scoring';
-import { getUnlockedAchievements, syncAchievements } from '@/lib/utils/achievements';
-import { UnlockedAchievement, ACHIEVEMENTS } from '@/lib/achievements';
+import { getUnlockedAchievements, syncAchievements, fetchGlobalSeasonData } from '@/lib/utils/achievements';
+import { UnlockedAchievement, ACHIEVEMENTS, evaluateGlobalAchievements, GlobalAchievementUnlock } from '@/lib/achievements';
 import { createClient } from '@/lib/supabase/client';
 import { DbPrediction } from '@/lib/types';
 import { useNotification } from '@/components/Notification';
 
 const CACHE_STALE_MS = 60 * 60 * 1000; // 1 hour
+// Bump when new achievements are added so every player re-evaluates on next load
+// (retroactive unlocks) instead of waiting for the stale window.
+const CACHE_VERSION = 'v2';
 
 export function useAchievements() {
   const { session, currentUser } = useAuth();
@@ -17,7 +20,7 @@ export function useAchievements() {
   const supabase = useMemo(() => createClient(), []);
 
   const getCacheKey = useCallback(() => {
-    return session?.user?.id ? `achievements_${session.user.id}` : `achievements_${currentUser || 'guest'}`;
+    return session?.user?.id ? `achievements_${CACHE_VERSION}_${session.user.id}` : `achievements_${CACHE_VERSION}_${currentUser || 'guest'}`;
   }, [session?.user?.id, currentUser]);
 
   const [unlocked, setUnlocked] = useState<UnlockedAchievement[]>(() => {
@@ -42,7 +45,8 @@ export function useAchievements() {
       const playerPredictions: { [round: string]: { p10: string, dnf: string } } = {};
 
       if (userId) {
-        const { data } = await supabase.from('predictions').select('*').ilike('race_id', `${CURRENT_SEASON}_%`);
+        // predictions are publicly readable, so scope to this player explicitly
+        const { data } = await supabase.from('predictions').select('*').eq('user_id', userId).ilike('race_id', `${CURRENT_SEASON}_%`);
         if (data) {
           data.forEach((p: DbPrediction) => {
             const round = p.race_id.split('_')[1];
@@ -58,7 +62,19 @@ export function useAchievements() {
       }
 
       const { history } = calculateSeasonPoints(playerPredictions, raceResultsMap);
-      const newlyUnlockedIds = await syncAchievements(history, userId);
+
+      // Global achievements (race wins, season titles) are for signed-in players on the global leaderboard.
+      let globalUnlocks: GlobalAchievementUnlock[] = [];
+      if (userId) {
+        try {
+          const seasons = await fetchGlobalSeasonData(userId, raceResultsMap);
+          globalUnlocks = evaluateGlobalAchievements(userId, seasons);
+        } catch (e) {
+          console.warn('Achievements: global evaluation failed', e);
+        }
+      }
+
+      const newlyUnlockedIds = await syncAchievements(history, userId, globalUnlocks);
       
       const updated = await getUnlockedAchievements(userId);
       setUnlocked(updated);
