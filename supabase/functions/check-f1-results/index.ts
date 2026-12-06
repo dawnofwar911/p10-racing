@@ -39,10 +39,11 @@ function isTrueDnf(status: string, laps: string | number = "1"): boolean {
   const s = String(status || '').toLowerCase();
   const isFinished = s === "finished" || s.includes("lap");
   const isDns = s.includes("not start") || s === "dns" || s.includes("qualify") || s.includes("withdrawn");
-  const lapCount = typeof laps === 'string' ? parseInt(laps) : laps;
-  const hasLaps = lapCount > 0;
-  
-  return !isFinished && !isDns && hasLaps;
+  // A car that retires on lap 1 completes 0 laps but still started, so it's a
+  // genuine DNF (e.g. Lindblad, Abu Dhabi 2026). Non-starters are reported as
+  // "Did not start" / "Withdrawn", which isDns already excludes.
+  void laps;
+  return !isFinished && !isDns;
 }
 
 /**

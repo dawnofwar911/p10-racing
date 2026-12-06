@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { server } from './setup';
 import { 
@@ -279,6 +279,20 @@ describe('API Logic Tests', () => {
 
       const dnf = getFirstDnfDriver(mockRace);
       expect(dnf?.driverId).toBe('dnf1');
+    });
+
+    it('counts a lap-1 retirement (0 laps completed) as the first DNF', () => {
+      // Abu Dhabi 2026: Lindblad retired on lap 1 with 0 laps; Bottas retired on lap 23.
+      const mockRace = {
+        Results: [
+          { status: 'Finished', laps: '58', position: '1', Driver: { driverId: 'max_verstappen' } },
+          { status: 'Retired', laps: '23', position: '21', Driver: { driverId: 'bottas' } },
+          { status: 'Retired', laps: '0', position: '22', Driver: { driverId: 'arvid_lindblad' } },
+          { status: 'Did not start', laps: '0', position: '23', Driver: { driverId: 'dns' } }
+        ]
+      } as unknown as ApiRace;
+
+      expect(getFirstDnfDriver(mockRace)?.driverId).toBe('arvid_lindblad');
     });
 
     it('should use position as a tie-breaker if laps are equal (higher position = earlier retiree)', () => {
