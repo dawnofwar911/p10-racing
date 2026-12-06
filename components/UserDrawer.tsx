@@ -3,7 +3,7 @@
 import React from 'react';
 import { Offcanvas } from 'react-bootstrap';
 import HapticLink from './HapticLink';
-import { Settings, LogOut, ShieldAlert, History, LogIn, User, Coffee, Trophy } from 'lucide-react';
+import { Settings, LogOut, ShieldAlert, History, LogIn, User, Coffee, Trophy, ChevronRight } from 'lucide-react';
 import { Session } from '@supabase/supabase-js';
 import HapticButton from './HapticButton';
 import { useAchievements } from '@/lib/hooks/use-achievements';
@@ -68,9 +68,14 @@ export default function UserDrawer({ show, onHide, currentUser, session, isAdmin
         {achievementsLoading ? (
           <AchievementsSkeleton />
         ) : (
-          <div className="p-3 border-bottom border-secondary border-opacity-25 bg-black bg-opacity-10">
+          <HapticLink
+            href="/history?tab=achievements"
+            onClick={handleLinkClick}
+            className="d-block p-3 border-bottom border-secondary border-opacity-25 bg-black bg-opacity-10 text-decoration-none text-reset"
+          >
             <div className="d-flex justify-content-between align-items-center mb-2 px-1">
-              <span className="text-muted extra-small text-uppercase fw-bold letter-spacing-1">Achievements</span>
+              <span className="text-muted extra-small text-uppercase fw-bold letter-spacing-1">Trophies</span>
+              <span className="d-flex align-items-center gap-1">
               <span className="badge" style={{ 
                 fontSize: '0.6rem',
                 backgroundColor: 'var(--team-accent-glow, rgba(225, 6, 0, 0.1))',
@@ -78,6 +83,8 @@ export default function UserDrawer({ show, onHide, currentUser, session, isAdmin
                 border: '1px solid var(--team-accent-border, rgba(225, 6, 0, 0.2))'
               }}>
                 {unlocked.length} / {allAchievements.length}
+              </span>
+              <span className="extra-small text-muted fw-bold d-flex align-items-center">View all<ChevronRight size={14} /></span>
               </span>
             </div>
             <div className="d-flex gap-2 px-1 overflow-hidden">
@@ -105,7 +112,7 @@ export default function UserDrawer({ show, onHide, currentUser, session, isAdmin
                 <div className="extra-small text-muted d-flex align-items-center ms-1 fw-bold">+{allAchievements.length - 5}</div>
               )}
             </div>
-          </div>
+          </HapticLink>
         )}
 
         {/* Navigation Actions */}
