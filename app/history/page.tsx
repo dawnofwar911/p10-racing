@@ -35,6 +35,14 @@ export default function HistoryPage() {
   const { unlocked, allAchievements, loading: achieveLoading } = useAchievements();
   const router = useRouter();
 
+  // Deep link from the drawer: /history?tab=achievements opens Trophies directly.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('tab') === 'achievements') {
+      setActiveTab('achievements');
+    }
+  }, []);
+
   useEffect(() => {
     async function loadHistory() {
       if (f1Loading) return;
