@@ -4,7 +4,7 @@ import { useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/components/AuthProvider';
 import { useNotification } from '@/components/Notification';
-import { flushSyncQueue, getSyncQueue } from '@/lib/utils/sync-queue';
+import { flushSyncQueue, getSyncQueue, SYNC_REQUEST_EVENT } from '@/lib/utils/sync-queue';
 
 /**
  * Global hook to handle background synchronization of offline predictions.
@@ -31,8 +31,14 @@ export function useSyncQueue() {
         (raceId) => {
           console.log(`SyncQueue: Successfully synced prediction for race ${raceId}`);
         },
-        (raceId) => {
-          showNotification(`Prediction for race ${raceId} was locked and could not be synced.`, 'warning');
+        (raceId, outcome) => {
+          if (outcome === 'pending') {
+            showNotification('Your pick didn\'t sync before the race locked, so it\'s been sent to the admins to approve.', 'warning');
+          } else if (outcome === 'already_saved' || outcome === 'not_locked') {
+            // Nothing lost: a pick is already on the leaderboard.
+          } else if (outcome !== 'failed') {
+            showNotification(`Prediction for race ${raceId} was locked and could not be synced.`, 'warning');
+          }
         }
       );
 
@@ -59,7 +65,24 @@ export function useSyncQueue() {
     };
 
     window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
+
+    // 3. Flush when the app or tab comes back to the foreground, and keep
+    // retrying every minute while something is still waiting.
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') performSync();
+    };
+    document.addEventListener('visibilitychange', handleVisible);
+    window.addEventListener(SYNC_REQUEST_EVENT, handleOnline);
+    const interval = window.setInterval(() => {
+      if (Object.keys(getSyncQueue()).length > 0) performSync();
+    }, 60_000);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisible);
+      window.removeEventListener(SYNC_REQUEST_EVENT, handleOnline);
+      window.clearInterval(interval);
+    };
   }, [session, performSync]);
 
   return { triggerSync: performSync };

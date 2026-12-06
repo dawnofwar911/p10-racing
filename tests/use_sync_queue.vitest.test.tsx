@@ -16,6 +16,7 @@ vi.mock('@/components/Notification', () => ({
 vi.mock('@/lib/utils/sync-queue', () => ({
   flushSyncQueue: vi.fn(),
   getSyncQueue: vi.fn(),
+  SYNC_REQUEST_EVENT: 'p10:sync_request',
 }));
 
 vi.mock('@/lib/supabase/client', () => ({

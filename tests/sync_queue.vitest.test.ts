@@ -111,7 +111,9 @@ describe('Sync Queue Logic Tests', () => {
     await flushSyncQueue(mockSupabase, vi.fn(), vi.fn());
 
     expect(dispatchSpy).toHaveBeenCalled();
-    const event = dispatchSpy.mock.calls[0][0] as CustomEvent;
+    const event = dispatchSpy.mock.calls
+      .map(c => c[0] as CustomEvent)
+      .find(e => e.type === SYNC_COMPLETE_EVENT) as CustomEvent;
     expect(event.type).toBe(SYNC_COMPLETE_EVENT);
     expect(event.detail.count).toBe(1);
     
@@ -129,11 +131,13 @@ describe('Sync Queue Logic Tests', () => {
 
     await addToSyncQueue(payload);
 
+    const rpc = vi.fn().mockResolvedValue({ data: 'pending', error: null });
     const mockSupabase = {
       from: vi.fn().mockReturnThis(),
       upsert: vi.fn().mockResolvedValue({ 
         error: { message: 'Predictions are locked for this race' } 
-      })
+      }),
+      rpc,
     } as any;
 
     const onSuccess = vi.fn();
@@ -142,8 +146,38 @@ describe('Sync Queue Logic Tests', () => {
     const count = await flushSyncQueue(mockSupabase, onSuccess, onLocked);
 
     expect(count).toBe(0);
-    expect(onLocked).toHaveBeenCalledWith('2026_1');
-    expect(getSyncQueue()).toEqual({}); // Should still remove from queue if locked
+    // Sent to the admins with the time the pick was made on the device
+    expect(rpc).toHaveBeenCalledWith('submit_late_pick', {
+      p_race_id: '2026_1',
+      p_p10_driver_id: 'verstappen',
+      p_dnf_driver_id: 'perez',
+      p_claimed_at: payload.updated_at,
+    });
+    expect(onLocked).toHaveBeenCalledWith('2026_1', 'pending');
+    expect(getSyncQueue()).toEqual({}); // Removed once the request is filed
+  });
+
+  it('keeps a locked pick queued if the late-pick request fails to send', async () => {
+    const payload = {
+      user_id: 'user1',
+      race_id: '2026_2',
+      p10_driver_id: 'gasly',
+      dnf_driver_id: 'stroll',
+      updated_at: new Date().toISOString()
+    };
+    await addToSyncQueue(payload);
+
+    const mockSupabase = {
+      from: vi.fn().mockReturnThis(),
+      upsert: vi.fn().mockResolvedValue({ error: { message: 'Predictions are locked.' } }),
+      rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'network' } }),
+    } as any;
+
+    const onLocked = vi.fn();
+    await flushSyncQueue(mockSupabase, vi.fn(), onLocked);
+
+    expect(onLocked).toHaveBeenCalledWith('2026_2', 'failed');
+    expect(getSyncQueue()['2026_2']).toEqual(payload);
   });
 
   describe('withTimeout Utility', () => {
@@ -160,5 +194,30 @@ describe('Sync Queue Logic Tests', () => {
       
       await expect(withTimeout(slowPromise, 50)).rejects.toThrow('Request timed out');
     });
+  });
+
+  it('refreshes the session and retries once when the token has expired', async () => {
+    const { flushSyncQueue, addToSyncQueue, isPendingSync } = await import('@/lib/utils/sync-queue');
+    await addToSyncQueue({ user_id: 'u1', race_id: '2026_23', p10_driver_id: 'gasly', dnf_driver_id: 'stroll', updated_at: 'now' });
+    expect(isPendingSync('2026_23')).toBe(true);
+    const upsert = vi.fn()
+      .mockResolvedValueOnce({ error: { message: 'JWT expired', code: 'PGRST301' } })
+      .mockResolvedValueOnce({ error: null });
+    const refreshSession = vi.fn().mockResolvedValue({ error: null });
+    const supabase = { from: vi.fn(() => ({ upsert })), auth: { refreshSession } };
+    const onSuccess = vi.fn();
+    const count = await flushSyncQueue(supabase as never, onSuccess, vi.fn());
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(count).toBe(1);
+    expect(onSuccess).toHaveBeenCalledWith('2026_23');
+    expect(isPendingSync('2026_23')).toBe(false);
+  });
+
+  it('classifies auth errors separately from other errors', async () => {
+    const { isAuthError } = await import('@/lib/utils/sync-queue');
+    expect(isAuthError({ code: 'PGRST301', message: 'JWT expired' })).toBe(true);
+    expect(isAuthError({ message: 'This race has already started. Predictions are locked.' })).toBe(false);
+    expect(isAuthError(null)).toBe(false);
   });
 });

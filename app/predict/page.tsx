@@ -28,6 +28,7 @@ import { LayoutGrid, Target, Flame } from 'lucide-react';
 import { useF1Data } from '@/lib/hooks/use-f1-data';
 import { useRealtimeSync } from '@/lib/hooks/use-realtime-sync';
 import { useSyncPredictions } from '@/lib/hooks/use-sync-predictions';
+import { requestSyncNow } from '@/lib/utils/sync-queue';
 import SelectionList from '@/components/SelectionList';
 import { getPredictionDrivers } from '@/lib/lineup';
 import LiveRaceCenter from '@/components/LiveRaceCenter';
@@ -207,7 +208,7 @@ function PredictPage() {
   const [submitted, setSubmitted] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   
-  const { prediction, loading: predictionsLoading, submitPrediction } = useSyncPredictions(nextRace?.id);
+  const { prediction, loading: predictionsLoading, submitPrediction, pendingSync } = useSyncPredictions(nextRace?.id);
 
   // Sync loaded prediction to local state if not editing
   useEffect(() => {
@@ -704,6 +705,16 @@ function PredictPage() {
                     Your Selection {isLocked && '🔒'}
                   </h3>
                   {hasPicks ? <SummaryPills drivers={drivers} p10Driver={effectiveP10} dnfDriver={effectiveDNF} isSideBySide={true} /> : <p className="text-warning small mb-0 text-center">No prediction submitted.</p>}
+                  {hasPicks && pendingSync && !isLocked && (
+                    <div role="alert" data-testid="unsynced-warning" className="mt-3 p-3 rounded-3 border border-warning text-warning small text-center">
+                      <div className="fw-bold mb-1">⚠️ Not saved to the leaderboard yet</div>
+                      <div className="mb-2">This pick is only on this device. It must sync before the race starts to count.</div>
+                      <HapticButton variant="outline-warning" size="sm" className="rounded-pill" onClick={() => requestSyncNow()}>Retry now</HapticButton>
+                    </div>
+                  )}
+                  {hasPicks && !session && !isLocked && (
+                    <p data-testid="guest-local-note" className="mt-3 mb-0 text-warning small text-center">Saved on this device only. Sign in to count on the leaderboard.</p>
+                  )}
                   
                   {!isSeasonFinished && hasPicks && (
                     <div className="mt-4 text-center">

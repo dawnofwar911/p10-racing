@@ -19,9 +19,13 @@ vi.mock('@/lib/utils/haptics', () => ({
   triggerHeavyHaptic: vi.fn(),
 }));
 
-vi.mock('@/lib/utils/sync-queue', () => ({
-  addToSyncQueue: vi.fn(),
-}));
+vi.mock('@/lib/utils/sync-queue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/utils/sync-queue')>();
+  return {
+    ...actual,
+    addToSyncQueue: vi.fn(),
+  };
+});
 
 vi.mock('@/lib/utils/storage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/utils/storage')>();

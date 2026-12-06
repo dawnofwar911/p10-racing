@@ -7,7 +7,7 @@ import { STORAGE_KEYS, getPredictionKey, setStorageItem, STORAGE_UPDATE_EVENT } 
 import { useAuth } from '@/components/AuthProvider';
 import { useNotification } from '@/components/Notification';
 import { triggerHeavyHaptic } from '@/lib/utils/haptics';
-import { addToSyncQueue } from '@/lib/utils/sync-queue';
+import { addToSyncQueue, upsertPredictionWithRefresh, isAuthError, isPendingSync, SYNC_QUEUE_CHANGED_EVENT } from '@/lib/utils/sync-queue';
 
 export interface Prediction {
   p10: string;
@@ -113,14 +113,16 @@ export function useSyncPredictions(raceId: string | number | undefined) {
 
       if (session) {
         // 1. Attempt immediate Sync
-        const { error } = await supabase.from('predictions').upsert(dbPayload, { onConflict: 'user_id, race_id' });
+        // An expired access token is refreshed and retried once, rather than
+        // being treated as "offline" and parked in the queue.
+        const { error } = await upsertPredictionWithRefresh(supabase, dbPayload);
         
         if (error) {
-          // 2. If network error, add to Sync Queue (Reliability Win)
-          const isNetworkError = !window.navigator.onLine || error.message.toLowerCase().includes('fetch') || error.code === 'PGRST301';
+          // 2. If network or auth error, add to Sync Queue (Reliability Win)
+          const isNetworkError = !window.navigator.onLine || error.message.toLowerCase().includes('fetch') || isAuthError(error);
           if (isNetworkError) {
             await addToSyncQueue(dbPayload);
-            showNotification('Saved locally! Your prediction will sync when you are back online.', 'warning');
+            showNotification('Not saved to the leaderboard yet. Your pick is on this device and will sync when you reconnect or sign in again.', 'warning');
             setStorageItem(getPredictionKey(CURRENT_SEASON, session.user.id, String(raceId)), JSON.stringify(predData));
             setPrediction({ p10, dnf });
             return true;
@@ -165,7 +167,7 @@ export function useSyncPredictions(raceId: string | number | undefined) {
         };
         await addToSyncQueue(dbPayload);
         setStorageItem(getPredictionKey(CURRENT_SEASON, session.user.id, String(raceId)), JSON.stringify(predData));
-        showNotification('Saved locally (Offline)', 'warning');
+        showNotification('Not saved to the leaderboard yet. Your pick will sync when you reconnect.', 'warning');
         setPrediction({ p10, dnf });
         return true;
       }
@@ -194,5 +196,16 @@ export function useSyncPredictions(raceId: string | number | undefined) {
     };
   }, [loadPrediction, raceId, session?.user?.id, currentUser, syncVersion]);
 
-  return { prediction, loading, submitPrediction, reload: loadPrediction };
+  // Whether this race's pick is still waiting in the offline sync queue.
+  const queueRaceId = raceId ? `${CURRENT_SEASON}_${raceId}` : '';
+  const [pendingSync, setPendingSync] = useState(false);
+  useEffect(() => {
+    if (!queueRaceId) return;
+    const check = () => setPendingSync(isPendingSync(queueRaceId));
+    check();
+    window.addEventListener(SYNC_QUEUE_CHANGED_EVENT, check);
+    return () => window.removeEventListener(SYNC_QUEUE_CHANGED_EVENT, check);
+  }, [queueRaceId]);
+
+  return { prediction, loading, submitPrediction, reload: loadPrediction, pendingSync };
 }
