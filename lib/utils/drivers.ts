@@ -14,8 +14,9 @@ export function isTrueDnf(status: unknown, laps: string | number = "1"): boolean
   // A car that retires on lap 1 completes 0 laps but still started, so it's a
   // genuine DNF (e.g. Lindblad, Abu Dhabi 2026). Non-starters are reported as
   // "Did not start" / "Withdrawn", which isDns already excludes.
+  // An empty/unknown status is never a DNF (guards against half-populated rows).
   void laps;
-  return !isFinished && !isDns;
+  return s.trim() !== '' && !isFinished && !isDns;
 }
 
 /**
