@@ -111,7 +111,9 @@ describe('Sync Queue Logic Tests', () => {
     await flushSyncQueue(mockSupabase, vi.fn(), vi.fn());
 
     expect(dispatchSpy).toHaveBeenCalled();
-    const event = dispatchSpy.mock.calls[0][0] as CustomEvent;
+    const event = dispatchSpy.mock.calls
+      .map(c => c[0] as CustomEvent)
+      .find(e => e.type === SYNC_COMPLETE_EVENT) as CustomEvent;
     expect(event.type).toBe(SYNC_COMPLETE_EVENT);
     expect(event.detail.count).toBe(1);
     
@@ -160,5 +162,30 @@ describe('Sync Queue Logic Tests', () => {
       
       await expect(withTimeout(slowPromise, 50)).rejects.toThrow('Request timed out');
     });
+  });
+
+  it('refreshes the session and retries once when the token has expired', async () => {
+    const { flushSyncQueue, addToSyncQueue, isPendingSync } = await import('@/lib/utils/sync-queue');
+    await addToSyncQueue({ user_id: 'u1', race_id: '2026_23', p10_driver_id: 'gasly', dnf_driver_id: 'stroll', updated_at: 'now' });
+    expect(isPendingSync('2026_23')).toBe(true);
+    const upsert = vi.fn()
+      .mockResolvedValueOnce({ error: { message: 'JWT expired', code: 'PGRST301' } })
+      .mockResolvedValueOnce({ error: null });
+    const refreshSession = vi.fn().mockResolvedValue({ error: null });
+    const supabase = { from: vi.fn(() => ({ upsert })), auth: { refreshSession } };
+    const onSuccess = vi.fn();
+    const count = await flushSyncQueue(supabase as never, onSuccess, vi.fn());
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(count).toBe(1);
+    expect(onSuccess).toHaveBeenCalledWith('2026_23');
+    expect(isPendingSync('2026_23')).toBe(false);
+  });
+
+  it('classifies auth errors separately from other errors', async () => {
+    const { isAuthError } = await import('@/lib/utils/sync-queue');
+    expect(isAuthError({ code: 'PGRST301', message: 'JWT expired' })).toBe(true);
+    expect(isAuthError({ message: 'This race has already started. Predictions are locked.' })).toBe(false);
+    expect(isAuthError(null)).toBe(false);
   });
 });
