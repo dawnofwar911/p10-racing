@@ -17,6 +17,7 @@ import SwipeablePageLayout, { TabOption } from '@/components/SwipeablePageLayout
 import LeaderboardSkeleton from '@/components/LeaderboardSkeleton';
 import { useF1Data } from '@/lib/hooks/use-f1-data';
 import { useRealtimeSync } from '@/lib/hooks/use-realtime-sync';
+import { isSeasonComplete as checkSeasonComplete } from '@/lib/utils/races';
 
 export default function LeaderboardPage() {
   const supabase = createClient();
@@ -72,7 +73,7 @@ export default function LeaderboardPage() {
       const resultsFoundCount = Object.keys(raceResultsMap).length;
       // Determine season completion only after calendar is fully loaded and results are fetched
       if (mountedRef.current && calendar.length > 0) {
-        setIsSeasonComplete(resultsFoundCount > 0 && resultsFoundCount >= calendar.length);
+        setIsSeasonComplete(checkSeasonComplete(resultsFoundCount, calendar.length));
       }
 
       const currentUserId = session?.user?.id;

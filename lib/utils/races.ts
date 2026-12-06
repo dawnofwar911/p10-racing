@@ -49,6 +49,14 @@ export function getActiveRaceIndex(
 }
 
 /**
+ * A season is complete once every calendar round has results. This is the rule
+ * behind the leaderboard's FINAL / CHAMPION badges and the global title achievements.
+ */
+export function isSeasonComplete(resultsFoundCount: number, calendarLength: number): boolean {
+  return calendarLength > 0 && resultsFoundCount > 0 && resultsFoundCount >= calendarLength;
+}
+
+/**
  * Checks if a race cache is stale based on its start time and a duration.
  */
 export function isRaceCacheStale(
