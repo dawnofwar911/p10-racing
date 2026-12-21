@@ -2,15 +2,19 @@
 -- self-award global trophies and join private leagues without the code.
 
 -- 1. Notification helpers: nobody signed out, and only admins from the app.
-create or replace function public.send_broadcast_notification(p_title text, p_body text, p_type text, p_url text default null)
+drop function if exists public.send_broadcast_notification(text, text, text, text);
+create or replace function public.send_broadcast_notification(
+  p_title text, p_body text, p_type text, p_url text default null, p_target_package text default null)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if coalesce(auth.role(), '') in ('anon', 'authenticated')
      and not exists (select 1 from public.profiles where id = auth.uid() and is_admin is true) then
     raise exception 'Admin only' using errcode = '42501';
   end if;
+  -- p_target_package limits delivery to one Android package (e.g. the old com.p10racing.app).
   insert into public.notifications (user_id, title, body, type, data)
-  values (null, p_title, p_body, p_type, jsonb_build_object('url', p_url));
+  values (null, p_title, p_body, p_type,
+          jsonb_strip_nulls(jsonb_build_object('url', p_url, 'target_package', p_target_package)));
 end $$;
 
 create or replace function public.send_test_notification(p_user_id uuid)
@@ -28,13 +32,13 @@ alter function public.send_notification_to_user(uuid, text, text, text, jsonb) s
 alter function public.mark_reminder_sent(text, uuid) set search_path = public;
 alter function public.check_and_mark_notification_sent(text) set search_path = public;
 
-revoke execute on function public.send_broadcast_notification(text, text, text, text) from public, anon;
+revoke execute on function public.send_broadcast_notification(text, text, text, text, text) from public, anon;
 revoke execute on function public.send_test_notification(uuid) from public, anon;
 revoke execute on function public.send_notification_to_user(uuid, text, text, text, jsonb) from public, anon, authenticated;
 revoke execute on function public.mark_reminder_sent(text, uuid) from public, anon, authenticated;
 revoke execute on function public.check_and_mark_notification_sent(text) from public, anon, authenticated;
 revoke execute on function public.delete_user_data() from public, anon;
-grant execute on function public.send_broadcast_notification(text, text, text, text) to authenticated, service_role;
+grant execute on function public.send_broadcast_notification(text, text, text, text, text) to authenticated, service_role;
 grant execute on function public.send_test_notification(uuid) to authenticated, service_role;
 grant execute on function public.send_notification_to_user(uuid, text, text, text, jsonb) to service_role;
 grant execute on function public.mark_reminder_sent(text, uuid) to service_role;
@@ -153,3 +157,42 @@ grant execute on function public.p10_is_league_creator(uuid) to authenticated, s
 drop policy if exists members_insert on public.league_members;
 create policy members_insert on public.league_members for insert
   with check (user_id = auth.uid() and public.p10_is_league_creator(league_id));
+
+-- 5. Secrets out of plain SQL.
+-- Before applying, by hand: copy the service-role key from the old trigger into Vault as 'push_service_key'
+-- and rotate 'cron_secret' in Vault (and the CRON_SECRET edge function secret to match). Never commit either value.
+create or replace function public.tg_send_push()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_key text;
+begin
+  select decrypted_secret into v_key from vault.decrypted_secrets where name = 'push_service_key' limit 1;
+  if v_key is null then
+    raise warning 'push_service_key missing from Vault; push not sent';
+    return new;
+  end if;
+  perform net.http_post(
+    url := 'https://cpfhwfomcautyutiaeah.supabase.co/functions/v1/push-notifications-sender',
+    body := jsonb_build_object('type', 'INSERT', 'table', 'notifications', 'schema', 'public', 'record', to_jsonb(new)),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_key),
+    timeout_milliseconds := 5000
+  );
+  return new;
+end $$;
+revoke execute on function public.tg_send_push() from public, anon, authenticated;
+
+drop trigger if exists "send-push-notification" on public.notifications;
+create trigger "send-push-notification" after insert on public.notifications
+for each row execute function public.tg_send_push();
+
+-- The results job read the cron secret from its own text; read it from Vault like the relay job.
+select cron.alter_job(
+  (select jobid from cron.job where jobname = 'check-f1-results-job'),
+  command := $cmd$
+  select net.http_post(
+    url := 'https://cpfhwfomcautyutiaeah.supabase.co/functions/v1/check-f1-results',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'X-Cron-Secret', public.f1_cron_secret()),
+    body := '{}'::jsonb
+  )
+  $cmd$
+);

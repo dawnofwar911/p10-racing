@@ -108,6 +108,8 @@ Deno.serve(async (req) => {
               notification: { title: record.title, body: record.body },
               data: { ...record.data, type: record.type, notification_id: record.id },
               android: {
+                // Old-app-only pushes: FCM delivers only to tokens from this package.
+                ...(typeof record.data?.target_package === 'string' ? { restricted_package_name: record.data.target_package } : {}),
                 priority: 'high',
                 notification: { channel_id: 'default', color: '#e10600' }
               }
@@ -115,6 +117,10 @@ Deno.serve(async (req) => {
           }),
         }
       );
+      if (response.status === 404) {
+        // UNREGISTERED: the app was uninstalled or the token rotated.
+        await supabase.from('push_tokens').delete().eq('token', token);
+      }
       return response.status;
     }));
 

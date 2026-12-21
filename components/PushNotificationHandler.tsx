@@ -14,6 +14,15 @@ declare global {
   }
 }
 
+/** Store links and other external pages open outside the app; app paths route inside it. */
+function openNotificationUrl(router: { push: (u: string) => void }, url: string) {
+  if (/^https?:\/\//i.test(url)) {
+    window.open(url, '_system');
+  } else {
+    router.push(url);
+  }
+}
+
 export default function PushNotificationHandler() {
   const supabase = createClient();
   const pathname = usePathname();
@@ -95,7 +104,7 @@ export default function PushNotificationHandler() {
            console.log('Local notification action performed', notification);
            const data = notification.notification.extra;
            if (data && data.url) {
-             router.push(data.url);
+             openNotificationUrl(router, data.url);
            } else if (data && data.p_url) {
              router.push(data.p_url);
            }
@@ -107,7 +116,7 @@ export default function PushNotificationHandler() {
           // Redirect to a specific page based on notification data
           const data = notification.notification.data;
           if (data && data.url) {
-            router.push(data.url);
+            openNotificationUrl(router, data.url);
           } else if (data && data.p_url) {
             router.push(data.p_url);
           }
