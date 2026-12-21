@@ -12,6 +12,18 @@ interface NotificationRecord {
   data: Record<string, unknown>;
 }
 
+function jwtRole(authHeader: string): string | null {
+  try {
+    const token = authHeader.replace(/^Bearer\s+/i, '');
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='));
+    return JSON.parse(json).role ?? null;
+  } catch {
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   // 1. CORS Headers - Securely derived from environment
   const origin = req.headers.get('origin') || '';
@@ -39,6 +51,12 @@ Deno.serve(async (req) => {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
       return new Response('Unauthorized', { status: 401, headers: corsHeaders });
+    }
+    // The gateway (verify_jwt) has already checked the signature. Only the database
+    // trigger, which signs with the service role, may send pushes; the public anon
+    // key and players' own tokens are refused.
+    if (jwtRole(authHeader) !== 'service_role') {
+      return new Response('Forbidden', { status: 403, headers: corsHeaders });
     }
 
     const payload = await req.json();
@@ -90,6 +108,8 @@ Deno.serve(async (req) => {
               notification: { title: record.title, body: record.body },
               data: { ...record.data, type: record.type, notification_id: record.id },
               android: {
+                // Old-app-only pushes: FCM delivers only to tokens from this package.
+                ...(typeof record.data?.target_package === 'string' ? { restricted_package_name: record.data.target_package } : {}),
                 priority: 'high',
                 notification: { channel_id: 'default', color: '#e10600' }
               }
@@ -97,6 +117,10 @@ Deno.serve(async (req) => {
           }),
         }
       );
+      if (response.status === 404) {
+        // UNREGISTERED: the app was uninstalled or the token rotated.
+        await supabase.from('push_tokens').delete().eq('token', token);
+      }
       return response.status;
     }));
 
