@@ -136,19 +136,18 @@ Deno.serve(async (req) => {
   const customCronHeader = req.headers.get('X-Cron-Secret');
   const CRON_SECRET = Deno.env.get('CRON_SECRET');
   
-  if (CRON_SECRET) {
-    const expectedBearer = `Bearer ${CRON_SECRET}`;
-    if (authHeader !== expectedBearer && authHeader !== CRON_SECRET && customCronHeader !== CRON_SECRET) {
-      return new Response('Unauthorized', { status: 401, headers: corsHeaders });
-    }
-  }
+  // Live timing is public, cached data, so the app reads it without a secret.
+  // Only the season/session overrides (debugging) need the cron secret.
+  const hasSecret = !!CRON_SECRET && (
+    authHeader === `Bearer ${CRON_SECRET}` || authHeader === CRON_SECRET || customCronHeader === CRON_SECRET
+  );
 
   let staleCache: unknown = null;
   try {
     // 3. Determine Season
     const url = new URL(req.url);
-    const forceSeason = url.searchParams.get('season');
-    const forceSession = url.searchParams.get('session');
+    const forceSeason = hasSecret ? url.searchParams.get('season') : null;
+    const forceSession = hasSecret ? url.searchParams.get('session') : null;
     const season = forceSeason || new Date().getFullYear().toString();
 
     // 4. CHECK CACHE FIRST (Prioritize SignalR Relay)
