@@ -8,7 +8,8 @@ import { triggerSuccessHaptic } from '@/lib/utils/haptics';
 import { withTimeout } from '@/lib/utils/sync-queue';
 
 export const OLD_APP_PACKAGE = 'com.p10racing.app';
-export const NEW_APP_URL = 'https://play.google.com/store/apps/details?id=com.p10racing.predictions';
+// Testing-track opt-in page: players must accept this before the store page lets them install.
+export const NEW_APP_URL = 'https://play.google.com/apps/testing/com.p10racing.predictions';
 
 interface Props {
   supabase: SupabaseClient;
@@ -60,7 +61,7 @@ export default function AdminOldAppPush({ supabase, onStatus }: Props) {
           disabled={busy || !title.trim() || !body.trim()} onClick={() => setConfirm(true)}>
           {busy ? <Spinner animation="border" size="sm" /> : 'SEND TO OLD APP ONLY'}
         </HapticButton>
-        <div className="mt-2 extra-small text-muted text-center opacity-75">Tapping it opens the new app&apos;s Play Store page. Phones on the new app don&apos;t get it.</div>
+        <div className="mt-2 extra-small text-muted text-center opacity-75">Tapping it opens the new app&apos;s tester opt-in page (their Google account must be on the testers list). Phones on the new app don&apos;t get it.</div>
       </Card.Body>
       <Modal show={confirm} onHide={() => setConfirm(false)} centered contentClassName="bg-dark border-secondary">
         <Modal.Header closeButton closeVariant="white" className="border-secondary">
